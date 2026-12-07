@@ -32,20 +32,25 @@ export default class NRDoc {
         const currentNoteLink = await this.markdownLink(currentNote.path);
         let contentToInsert = transclude + link;
         
-        contentToInsert = this.templatedContent(contentToInsert, this.settings.noteLinkTemplate, currentNote.basename, currentNoteLink, fileName, link, '', content);
+        contentToInsert = this.templatedContent(contentToInsert, this.settings.noteLinkTemplate, currentNote.basename, currentNoteLink, fileName, link, filePath, content);
 
         if(mode === 'split'){ 
             this.removeNoteRemainder(doc, contentToInsert);
         } else if(mode === 'replace-selection') {
             doc.replaceSelection(contentToInsert);
         } else if(mode === 'replace-headings'){
-          doc.setValue(doc.getValue().replace(originalContent, contentToInsert));
+          doc.setValue(doc.getValue().replace(originalContent, () => contentToInsert));
         }
     }
 
     async markdownLink(filePath: string){
-      const file = await this.vault.getMarkdownFiles().filter(f => f.path === filePath)[0];
-      const link = await this.fileManager.generateMarkdownLink(file, '', '', '');
+      const abstractFile = this.vault.getAbstractFileByPath(filePath);
+      const file = (abstractFile && 'extension' in abstractFile ? abstractFile as TFile : undefined)
+        ?? this.vault.getMarkdownFiles().find(f => f.path === filePath);
+      if (!file) {
+        return `[[${filePath.replace(/\.md$/, '')}]]`;
+      }
+      const link = this.fileManager.generateMarkdownLink(file, '', '', '');
       return link;
     }
 
@@ -132,7 +137,7 @@ export default class NRDoc {
         contentArr.forEach((line, i) => {
           const level = this.headingLevel(line);
           if (level > 0) {
-            contentArr[i] = line.substr(minHeadingLevel - 1);
+            contentArr[i] = line.slice(minHeadingLevel - 1);
           }
         });
       }

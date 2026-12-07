@@ -31,7 +31,7 @@ export class NoteRefactorSettingsTab extends PluginSettingTab {
           .addOption(Location[Location.VaultFolder], "Vault folder")
           .addOption(Location[Location.SameFolder], "Same folder as current file")
           .addOption(Location[Location.SpecifiedFolder], "In the folder specified below")
-          .setValue(Location[this.plugin.settings.newFileLocation] || Location.VaultFolder.toString())
+          .setValue(Location[this.plugin.settings.newFileLocation] || Location[Location.VaultFolder])
           .onChange((value: string) => {
             this.plugin.settings.newFileLocation = Location[value as keyof typeof Location];
             this.plugin.saveData(this.plugin.settings);

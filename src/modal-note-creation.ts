@@ -14,8 +14,9 @@ export default class ModalNoteCreation {
     editor: Editor;
     mode: ReplaceMode;
     fileNameInput: HTMLInputElement;
+    currentView?: MarkdownView;
     
-    constructor(app: App, settings: NoteRefactorSettings, doc :NRDoc, file: NRFile, obsFile:ObsidianFile, content: string, editor: Editor, mode: ReplaceMode) {
+    constructor(app: App, settings: NoteRefactorSettings, doc :NRDoc, file: NRFile, obsFile:ObsidianFile, content: string, editor: Editor, mode: ReplaceMode, currentView?: MarkdownView) {
       this.app = app;
       this.settings = settings;
       this.content = content;
@@ -24,42 +25,49 @@ export default class ModalNoteCreation {
       this.file = file;
       this.editor = editor;
       this.mode = mode;
+      this.currentView = currentView;
     }
     
       async create(fileName: string) : Promise<void> {
         fileName = this.file.sanitisedFileName(fileName);
-        const { currentFile } = this.getCurrentFile();
-        const filePath = await this.obsFile.createOrAppendFile(fileName, '');
+        const { currentView, currentFile } = this.getCurrentFile();
+        if (!currentFile) { return; }
+        const filePath = await this.obsFile.createOrAppendFile(fileName, '', currentView);
+        if (!filePath) { return; }
         const templatedContent = await this.templatedContent(this.content, currentFile, filePath, fileName);
-        await this.obsFile.createOrAppendFile(fileName, templatedContent)
+        await this.obsFile.createOrAppendFile(fileName, templatedContent, currentView)
         await this.doc.replaceContent(fileName, filePath, this.editor, currentFile, templatedContent, this.content, this.mode);
         if(this.settings.openNewNote){
-          this.app.workspace.openLinkText(fileName, getLinkpath(filePath), true);
+          await this.app.workspace.openLinkText(fileName, getLinkpath(filePath), true);
         }
       }
 
       async append(file: TFile, existingContent?: string) {
-        const { currentView, currentFile } = this.getCurrentFile();
+        const { currentFile } = this.getCurrentFile();
+        if (!currentFile) { return; }
         const templatedContent = await this.templatedContent(this.content, currentFile, file.path, file.basename);
-        existingContent = existingContent ?? (await this.app.vault.read(file) + '\r\r');
+        if (existingContent === undefined) {
+          const currentContent = await this.app.vault.read(file);
+          existingContent = currentContent.length > 0 ? currentContent + '\n\n' : '';
+        }
         await this.app.vault.modify(file, existingContent + templatedContent);
         await this.doc.replaceContent(file.basename, file.path, this.editor, currentFile, templatedContent, this.content, this.mode);
         if(this.settings.openNewNote){
-          this.app.workspace.openLinkText(file.basename, getLinkpath(file.path), true);
+          await this.app.workspace.openLinkText(file.basename, getLinkpath(file.path), true);
         }
       }
 
-      getCurrentFile(): {currentView: MarkdownView, currentFile: TFile} {
-        const currentView = this.app.workspace.activeLeaf.view as MarkdownView;
-        const currentFile = currentView.file;
+      getCurrentFile(): {currentView: MarkdownView | null, currentFile: TFile | null} {
+        const currentView = this.currentView ?? this.app.workspace.getActiveViewOfType(MarkdownView);
+        const currentFile = currentView?.file ?? null;
         return {currentView, currentFile};
       }
 
-      private async templatedContent(note: string, curerntFile: TFile, filePath: string, fileName: string) {
+      private async templatedContent(note: string, currentFile: TFile, filePath: string, fileName: string) {
         if(this.settings.refactoredNoteTemplate !== undefined && this.settings.refactoredNoteTemplate !== '') {
-          const currentFileLink = await this.doc.markdownLink(curerntFile.path);
+          const currentFileLink = await this.doc.markdownLink(currentFile.path);
           const fileLink = await this.doc.markdownLink(filePath);
-          return this.doc.templatedContent(note, this.settings.refactoredNoteTemplate, curerntFile.basename, currentFileLink, fileName, fileLink, '', note);
+          return this.doc.templatedContent(note, this.settings.refactoredNoteTemplate, currentFile.basename, currentFileLink, fileName, fileLink, filePath, note);
         }
         return note;
       }

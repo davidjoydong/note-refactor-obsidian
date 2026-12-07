@@ -1,4 +1,4 @@
-import { App, FuzzyMatch, FuzzySuggestModal, MarkdownView, SuggestModal, TFile } from 'obsidian';
+import { App, FuzzyMatch, FuzzySuggestModal, TFile } from 'obsidian';
 import ModalNoteCreation from './modal-note-creation';
 const EMPTY_TEXT = 'No files found to append content. Enter to create a new one.'
 const PLACEHOLDER_TEXT = 'Type file to append to or create';
@@ -30,12 +30,11 @@ export default class NoteRefactorModal extends FuzzySuggestModal<TFile>{
     }
 
     getItems(): TFile[] {
-        const inputName = this.inputEl.value;
+        const inputName = this.inputEl?.value ?? '';
         if(inputName.length == 0 || this.files.filter(f => this.isMatch(f.path, inputName + '.md')).length > 0){
             return this.files;
         }
-        const newFile: TFile = {basename: this.inputEl.value, path: undefined, stat: undefined, vault: undefined, extension: undefined, parent: undefined, name: undefined};
-        newFile.path = this.inputEl.value;
+        const newFile: TFile = {basename: inputName, path: inputName, stat: undefined, vault: undefined, extension: undefined, parent: undefined, name: undefined};
         return [newFile, ...this.files];
     }
     
@@ -53,7 +52,7 @@ export default class NoteRefactorModal extends FuzzySuggestModal<TFile>{
     }
 
     renderSuggestion(item: FuzzyMatch<TFile>, el: HTMLElement) {
-        el.innerText = item.item.path.replace('.md', '');
+        el.innerText = item.item.path.replace(/\.md$/, '');
         if(item.item.vault == undefined) {
             this.itemInstructionMessage(el, 'Enter to create new file');
         }

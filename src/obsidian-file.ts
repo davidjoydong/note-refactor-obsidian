@@ -1,4 +1,4 @@
-import { App, Notice, Vault, normalizePath, TFile } from 'obsidian';
+import { App, MarkdownView, Vault, normalizePath, TFile } from 'obsidian';
 import { NoteRefactorSettings, Location } from './settings';
 import MomentDateRegex from './moment-date-regex'
 import NRFile from './file';
@@ -18,14 +18,14 @@ export default class ObsidianFile {
         this.momentDateRegex = new MomentDateRegex();
     }
 
-    filePath(view: any) : string {
+    filePath(view: MarkdownView | null) : string {
         let path = '';
         switch(this.settings.newFileLocation){
           case Location.VaultFolder:
             path = this.vault.getRoot().path;
             break;
           case Location.SameFolder:
-            path = view.file.parent.path;
+            path = view?.file?.parent?.path ?? this.vault.getRoot().path;
             break;
           case Location.SpecifiedFolder:
             path = this.momentDateRegex.replace(this.settings.customFolder);
@@ -34,29 +34,33 @@ export default class ObsidianFile {
         return normalizePath(path);
     }
   
-    filePathAndFileName(fileName: string, view: any): string {
+    filePathAndFileName(fileName: string, view: MarkdownView | null): string {
       return normalizePath(`${this.filePath(view)}/${fileName}.md`);
     }
 
-    async createOrAppendFile(fileName: string, note: string) {
-      const view = this.app.workspace.activeLeaf.view;
+    async createOrAppendFile(fileName: string, note: string, currentView?: MarkdownView | null): Promise<string | undefined> {
+      const view = currentView ?? this.app.workspace.getActiveViewOfType(MarkdownView);
       const folderPath = this.filePath(view);
       const filePath = this.filePathAndFileName(fileName, view);
       //Check if folder exists and create if needed
-      const folderExists = await this.vault.adapter.exists(folderPath, false);
-      if(!folderExists) {
-        const folders = folderPath.split('/');
-        try {
-          await this.createFoldersFromVaultRoot('', folders);
-        } catch (error) {
-          console.error(error)
+      if (folderPath && folderPath !== '/') {
+        const folderExists = await this.vault.adapter.exists(folderPath, false);
+        if(!folderExists) {
+          const folders = folderPath.split('/').filter(f => f.length > 0);
+          try {
+            await this.createFoldersFromVaultRoot('', folders);
+          } catch (error) {
+            console.error(error)
+          }
         }
       }
       try {
-        //If files exists then append conent to existing file
+        //If file exists then append content to existing file
         const fileExists = await this.vault.adapter.exists(filePath);
         if(fileExists){
-          await this.appendFile(filePath, note);
+          if (note.length > 0) {
+            await this.appendFile(filePath, note);
+          }
         } else {
           await this.vault.create(filePath, note);
         }
@@ -67,11 +71,20 @@ export default class ObsidianFile {
     }
 
     async appendFile(filePath: string, note: string) {
-      let existingContent = await this.app.vault.adapter.read(filePath);
-      if(existingContent.length > 0) {
-        existingContent = existingContent + '\r\r';
+      const existingFile = this.vault.getAbstractFileByPath(filePath);
+      if (existingFile instanceof TFile) {
+        let existingContent = await this.vault.read(existingFile);
+        if (existingContent.length > 0) {
+          existingContent = existingContent + '\n\n';
+        }
+        await this.vault.modify(existingFile, existingContent + note);
+      } else {
+        let existingContent = await this.app.vault.adapter.read(filePath);
+        if(existingContent.length > 0) {
+          existingContent = existingContent + '\n\n';
+        }
+        await this.vault.adapter.write(filePath, existingContent + note);
       }
-      await this.vault.adapter.write(filePath, existingContent + note);
     }
   
     private async createFoldersFromVaultRoot(parentPath: string, folders: string[]): Promise<void> {

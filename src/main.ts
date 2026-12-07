@@ -1,9 +1,9 @@
 import {
   MarkdownView,
+  Notice,
   Plugin,
-  Vault, 
+  Vault,
   DataAdapter,
-  SuggestModal,
   getLinkpath,
   Editor
 } from 'obsidian';
@@ -103,9 +103,9 @@ export default class NoteRefactor extends Plugin {
   }
 
   editModeGuard(command: () => any): void {
-    const mdView = this.app.workspace.activeLeaf.view as MarkdownView;
+    const mdView = this.app.workspace.getActiveViewOfType(MarkdownView);
     if(!mdView || mdView.getMode() !== 'source') {
-      new Notification('Please use Note Refactor plugin in edit mode');
+      new Notice('Please use Note Refactor plugin in edit mode');
       return;
     } else {
       command();
@@ -113,17 +113,20 @@ export default class NoteRefactor extends Plugin {
   }
 
   async splitOnHeading(headingLevel: number){
-      const mdView = this.app.workspace.activeLeaf.view as MarkdownView;
+      const mdView = this.app.workspace.getActiveViewOfType(MarkdownView);
+      if(!mdView || !mdView.file) { return; }
       const doc = mdView.editor;
       const headingNotes = this.NRDoc.contentSplitByHeading(doc, headingLevel);
       const dedupedFileNames = this.file.ensureUniqueFileNames(headingNotes);
-      headingNotes.forEach((hn, i) => this.createNoteWithFirstLineAsFileName(dedupedFileNames[i], hn, mdView, doc, 'replace-headings', true));
+      for (let i = 0; i < headingNotes.length; i++) {
+        await this.createNoteWithFirstLineAsFileName(dedupedFileNames[i], headingNotes[i], mdView, doc, 'replace-headings', true);
+      }
   }
 
   async extractSelectionFirstLine(mode: ReplaceMode): Promise<void> {
-      const mdView = this.app.workspace.activeLeaf.view as MarkdownView;
+      const mdView = this.app.workspace.getActiveViewOfType(MarkdownView);
+      if(!mdView || !mdView.file) { return; }
       const doc = mdView.editor;
-      if(!mdView) {return}
       
       const selectedContent = mode === 'split' ? this.NRDoc.noteRemainder(doc) : this.NRDoc.selectedContent(doc);
       if(selectedContent.length <= 0) { return }
@@ -132,9 +135,9 @@ export default class NoteRefactor extends Plugin {
   }
 
   async extractSelectionAutogenerate(mode: ReplaceMode): Promise<void> {
-      const mdView = this.app.workspace.activeLeaf.view as MarkdownView;
+      const mdView = this.app.workspace.getActiveViewOfType(MarkdownView);
+      if(!mdView || !mdView.file) { return; }
       const doc = mdView.editor;
-      if(!mdView) {return}
       
       const selectedContent = mode === 'split' ? this.NRDoc.noteRemainder(doc) : this.NRDoc.selectedContent(doc);
       if(selectedContent.length <= 0) { return }
@@ -148,15 +151,16 @@ export default class NoteRefactor extends Plugin {
     const fileName = this.file.fileNamePrefix(); // Only prefix is used for the note file name
     const originalNote = this.NRDoc.noteContent(header, contentArr);
     let note = originalNote;
-    const filePath = await this.obsFile.createOrAppendFile(fileName, '');
+    const filePath = await this.obsFile.createOrAppendFile(fileName, '', mdView);
+    if (!filePath || !mdView.file) { return; }
 
     if (this.settings.refactoredNoteTemplate !== undefined && this.settings.refactoredNoteTemplate !== '') {
-      const link = await this.app.fileManager.generateMarkdownLink(mdView.file, '', '', '');
+      const link = this.app.fileManager.generateMarkdownLink(mdView.file, '', '', '');
       const newNoteLink = await this.NRDoc.markdownLink(filePath);
-      note = this.NRDoc.templatedContent(note, this.settings.refactoredNoteTemplate, mdView.file.basename, link, fileName, newNoteLink, '', note);
+      note = this.NRDoc.templatedContent(note, this.settings.refactoredNoteTemplate, mdView.file.basename, link, fileName, newNoteLink, filePath, note);
     }
 
-    await this.obsFile.createOrAppendFile(fileName, note);
+    await this.obsFile.createOrAppendFile(fileName, note, mdView);
     await this.NRDoc.replaceContent(fileName, filePath, doc, mdView.file, note, originalNote, mode);
     if(!isMultiple) {
         await this.app.workspace.openLinkText(fileName, getLinkpath(filePath), true);
@@ -169,14 +173,15 @@ export default class NoteRefactor extends Plugin {
     const fileName = this.file.sanitisedFileName(dedupedHeader);
     const originalNote = this.NRDoc.noteContent(originalHeader, contentArr);
     let note = originalNote;
-    const filePath = await this.obsFile.createOrAppendFile(fileName, '');
+    const filePath = await this.obsFile.createOrAppendFile(fileName, '', mdView);
+    if (!filePath || !mdView.file) { return; }
 
     if (this.settings.refactoredNoteTemplate !== undefined && this.settings.refactoredNoteTemplate !== '') {
-      const link = await this.app.fileManager.generateMarkdownLink(mdView.file, '', '', '');
+      const link = this.app.fileManager.generateMarkdownLink(mdView.file, '', '', '');
       const newNoteLink = await this.NRDoc.markdownLink(filePath);
-      note = this.NRDoc.templatedContent(note, this.settings.refactoredNoteTemplate, mdView.file.basename, link, fileName, newNoteLink, '', note);
+      note = this.NRDoc.templatedContent(note, this.settings.refactoredNoteTemplate, mdView.file.basename, link, fileName, newNoteLink, filePath, note);
     }
-    await this.obsFile.createOrAppendFile(fileName, note);
+    await this.obsFile.createOrAppendFile(fileName, note, mdView);
     await this.NRDoc.replaceContent(fileName, filePath, doc, mdView.file, note, originalNote, mode);
     if(!isMultiple && this.settings.openNewNote) {
         await this.app.workspace.openLinkText(fileName, getLinkpath(filePath), true);
@@ -184,18 +189,18 @@ export default class NoteRefactor extends Plugin {
   }
 
   extractSelectionContentOnly(mode:ReplaceMode): void {
-    const mdView = this.app.workspace.activeLeaf.view as MarkdownView;
-    if(!mdView) {return}
+    const mdView = this.app.workspace.getActiveViewOfType(MarkdownView);
+    if(!mdView || !mdView.file) { return; }
     const doc = mdView.editor;
     
     const contentArr = mode === 'split' ? this.NRDoc.noteRemainder(doc): this.NRDoc.selectedContent(doc);
     if(contentArr.length <= 0) { return }
-    this.loadModal(contentArr, doc, mode);
+    this.loadModal(contentArr, doc, mode, mdView);
   }
   
-  loadModal(contentArr:string[], doc:Editor, mode:ReplaceMode): void {
+  loadModal(contentArr:string[], doc:Editor, mode:ReplaceMode, mdView?: MarkdownView): void {
     let note = this.NRDoc.noteContent(contentArr[0], contentArr.slice(1), true);
-    const modalCreation = new ModalNoteCreation(this.app, this.settings, this.NRDoc, this.file, this.obsFile, note, doc, mode);
+    const modalCreation = new ModalNoteCreation(this.app, this.settings, this.NRDoc, this.file, this.obsFile, note, doc, mode, mdView);
     new NoteRefactorModal(this.app, modalCreation).open();
   }
 }

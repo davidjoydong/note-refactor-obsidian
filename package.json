@@ -1,11 +1,13 @@
 {
   "name": "note-refactor-obsidian",
-  "version": "1.8.2",
+  "version": "1.8.3",
   "description": "Copy a text selection into a new note in Obsidian",
   "main": "main.js",
   "scripts": {
     "dev": "rollup --config rollup.config.js -w",
     "build": "rollup --config rollup.config.js",
+    "typecheck": "tsc --noEmit",
+    "test": "jest",
     "coverage": "nyc -r lcov -e .ts -x \"*.test.ts\" npm run test"
   },
   "keywords": [],
@@ -28,7 +30,7 @@
     "mocha": "^10.2.0",
     "moment": "^2.29.4",
     "nyc": "^15.1.0",
-    "obsidian": "latest",
+    "obsidian": "^1.16.0",
     "rollup": "^2.52.1",
     "rollup-plugin-copy": "^3.4.0",
     "ts-node": "^9.1.1",
